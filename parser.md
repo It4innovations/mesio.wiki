@@ -5,9 +5,50 @@ Loading of an input mesh is based on the algorithm described [here](https://ieee
 
 ## Parallel parsing
 
-MESIO provides several parallel parsers. They can be found in `src/input/parsers` folder. In the case that you want to load currently unsupported format, you can implement your own parser according to the following instructions. 
+MESIO provides several parallel parsers. They can be found in `src/input/parsers` folder. In the case that you want to load currently unsupported format, you can implement your own parser according to the following instructions.
+
+### Utility classes
+
+Usually, a parallel parser is composed from general steps that are similar for different database formats. Hence, MESIO contains classes that implement these steps in order to make adding of a new format simpler.
+
+#### DistributedScanner
+
+This class implements distributed scanning of an input database. The class provide the following interface:
+
+ - **check** - check if there is a keywork on a given database position
+ - **align** - align distributed database to lines (usable for ASCII databases)
+ - **add** - add keyword description and handler for processing found keyword
+ - **addEnd** - add description of keyword at the end of a line and handler its processing
+ - **scan** - scan the input database for keywords
+ - **scanlines** - scan the input database for keywords (keywords are search only at the begging and end of each line)
+ - **synchronize** - exchange all found keywords among all MPI processes
+
+User should call the **synchronize** method only once as this methods use MPI collective function inside. Other methods are local only.
+
+#### ASCIIParser
+
+This class provide functions for converting ASCII representation to binary representation. Following methods are provided:
+
+ - **parse** - convert ASCII data from a database to binare representation in the memory
+ - **addmode** - convert another portion from the overlapped part of the file
+
+Usually only **parse** function is used. Function **addmore** is usefull with combination of mixed element parser when another element nodes are required.
+
+#### MixedElementsParser
+
+Mixed elements parser can be used for parsing elements with a different types (VTK, XDMF). In that case we need to recognize starting possition of each element before parsing. At the first step, we should provide a set of element to function **add**. Then, one can call **parse** function with a callback that accepts an integer a return number of element nodes in the case that the integer represent an element, otherwise the callback should return 0. After the parsing the following information are stored inside the MixedElementsParser parser:
+
+ - **invalid** - if true, set of element was not recongnized in parallel and parsing process was serialized
+ - **first** - offset where the first element on a particular process starts
+ - **missing** - number of missing element nodes (in order to full parse the last element)
+ - **offset** - the number of elements held by processes with a lower rank
+ - **nelements** - total number of elements
+
+---
 
 ### Example
+
+---
 
 The description of how to implement a new parallel parser is provided by the implementation on the following (artificial) mesh format. Let the mesh database has the following properties and structure:
 
@@ -45,6 +86,7 @@ LINE2 2
 ### Create classes for a new format
 
 At first, we need to add classes and options to the configuration.
+
  1. Add new FORMAT to InputConfiguration into `src/config/input.h`.
  2. Create new folder with a new class in `src/input/parsers/NEW_FORMAT`.
  3. Add `case` for the new format to switch in `src/mesh/mesh.cpp`.
